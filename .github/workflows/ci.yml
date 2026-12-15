@@ -30,8 +30,13 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Check Python syntax
-        run: python -m compileall -q lan_file_hub.py start_public.py tests
+        run: python -m compileall -q lan_file_hub.py file_bundle.py start_public.py tests
       - name: Check browser JavaScript syntax
-        run: node --check web/app.js
+        run: |
+          node --check web/app.js
+          node --check web/qr.js
+          node --check web/transfers.js
+      - name: Test upload recovery
+        run: node --test tests/test_transfers.js
       - name: Test file service and public launcher
         run: python -m unittest discover -s tests -v

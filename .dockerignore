@@ -3,5 +3,6 @@
 **
 !Dockerfile
 !lan_file_hub.py
+!file_bundle.py
 !web/
 !web/**

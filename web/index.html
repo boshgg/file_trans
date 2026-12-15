@@ -1,92 +1,442 @@
+<!-- Lucian UX/UI Prompt #403 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#403 -->
+<!-- Lucian UX/UI Prompt #032 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#032 -->
+<!-- Lucian UX/UI Prompt #478 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#478 -->
+<!-- Lucian UX/UI Prompt #219 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#219 -->
 <!doctype html>
 <html lang="zh-CN">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f4f7fb">
-  <meta name="description" content="File Hub 文件中转站，安全、方便地在设备之间分享文件。">
-  <title>File Hub · 文件中转站</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%231477d4'/%3E%3Cpath d='M10 14h9l4 4h7v13H10z' fill='white'/%3E%3Cpath d='M24 7v10m-4-6 4-4 4 4' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/app.css">
-  <script src="/app.js" defer></script>
-</head>
-<body>
-  <svg class="svg-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/></symbol>
-    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></symbol>
-    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H5a1 1 0 0 0-1 1v18a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8zm0 0v6h6M8 13h8M8 17h5"/></symbol>
-    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></symbol>
-    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 2l1 4M4 12l1 4a8 8 0 0 0 13 2"/></symbol>
-    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
-    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></symbol>
-    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
-    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
-    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></symbol>
-    <symbol id="i-device" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="13" rx="2"/><path d="M8 21h8M12 16v5"/></symbol>
-    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
-    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
-  </svg>
-  <div class="page-shell">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f4f7fb" />
+    <meta name="description" content="File Hub 文件中转站，安全、方便地在设备之间分享文件。" />
+    <title>File Hub · 文件中转站</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%23275af0'/%3E%3Cpath d='M9 15h22l-7-7M31 25H9l7 7' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/app.css" />
+    <script src="/app.js" defer></script>
+    <script src="/qr.js" defer></script>
+    <script src="/transfers.js" defer></script>
+  </head>
+  <body>
+    <svg class="svg-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="i-upload" viewBox="0 0 24 24">
+        <path d="M12 16V3m-5 5 5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5" />
+      </symbol>
+      <symbol id="i-download" viewBox="0 0 24 24">
+        <path d="M12 3v13m-5-5 5 5 5-5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />
+      </symbol>
+      <symbol id="i-file" viewBox="0 0 24 24">
+        <path d="M14 2H5a1 1 0 0 0-1 1v18a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8zm0 0v6h6M8 13h8M8 17h5" />
+      </symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24">
+        <rect x="8" y="8" width="13" height="13" rx="2" />
+        <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
+      </symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24">
+        <path d="M20 4v6h-6m6 0a8.3 8.3 0 0 0-15-3m-1 13v-6h6m-6 0a8.3 8.3 0 0 0 15 3" />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="10.5" cy="10.5" r="6.5" />
+        <path d="m16 16 5 5" />
+      </symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24">
+        <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" />
+      </symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24">
+        <rect x="5" y="10" width="14" height="11" rx="2" />
+        <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
+      </symbol>
+      <symbol id="i-device" viewBox="0 0 24 24">
+        <rect x="3" y="3" width="18" height="13" rx="2" />
+        <path d="M8 21h8M12 16v5" />
+      </symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6" /></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v5l3 2" />
+      </symbol>
+
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3" /></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4v16l14-8z" fill="currentColor" /></symbol>
+      <symbol id="i-share" viewBox="0 0 24 24">
+        <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM21 14v3m-7 4h3m4-1v1" />
+      </symbol>
+      <symbol id="i-cloud" viewBox="0 0 24 24">
+        <path d="M6 18a4.5 4.5 0 0 1-.5-9 6.5 6.5 0 0 1 12.6-1A5.1 5.1 0 1 1 19 18ZM12 10V2m-4 4 4-4 4 4" />
+      </symbol>
+      <symbol id="i-exit" viewBox="0 0 24 24">
+        <path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M10 12h11m-4-4 4 4-4 4" />
+      </symbol>
+      <symbol id="i-inbox" viewBox="0 0 24 24">
+        <path d="M3 13 6.7 5H17.3L21 13v6H3zm0 0h5l2 3h4l2-3h5" />
+      </symbol>
+    </svg>
     <header class="topbar">
-      <a href="/" class="brand" aria-label="File Hub 首页">
-        <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg></span>
-        <span class="brand-type">File Hub<span class="brand-divider"></span><span class="brand-caption">文件中转站</span></span>
-      </a>
-      <div class="topbar-actions">
-        <span id="connection" class="connection" role="status"><span class="status-dot"></span><span id="connectionText">正在连接</span></span>
-        <button id="logoutButton" class="text-button" hidden>退出</button>
+      <div class="wrap">
+        <div class="brand">
+          <svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true">
+            <rect width="40" height="40" rx="11" fill="#275af0" />
+            <path
+              d="M9 15h22l-7-7M31 25H9l7 7"
+              fill="none"
+              stroke="white"
+              stroke-width="3.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            /></svg
+          >File Hub
+        </div>
+        <div class="topbar-actions">
+          <span id="connection" class="connection" role="status"
+            ><span class="status-dot"></span><span id="connectionText">连接中</span></span
+          >
+          <button type="button" id="theme" class="u219-tg" aria-label="切换深色模式">
+            <svg class="u219-sun" viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="8" cy="8" r="3" fill="currentColor" />
+              <g stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                <path
+                  d="M8 1.5v1.4M8 13.1v1.4M1.5 8h1.4M13.1 8h1.4M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"
+                />
+              </g></svg
+            ><svg class="u219-moon" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M13.5 9.8A5.6 5.6 0 0 1 6.2 2.5a5.6 5.6 0 1 0 7.3 7.3z" fill="currentColor" />
+            </svg>
+          </button>
+          <button id="logoutButton" class="text-button" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#i-exit" /></svg>退出
+          </button>
+        </div>
       </div>
     </header>
-
-    <div id="networkNotice" class="notice notice-warning" role="status" hidden>网络连接已断开。已上传的分片会保留，恢复网络后可继续上传。</div>
-    <div id="globalError" class="notice notice-error" role="alert" hidden></div>
-
-    <main>
-      <section id="loadingView" class="welcome-state" aria-live="polite"><span class="spinner"></span><h1>连接文件中转站</h1><p>正在检查连接状态…</p><button id="reconnectButton" class="button secondary" hidden>重新连接</button></section>
-
-      <section id="loginView" class="login-layout" hidden>
-        <div class="login-intro"><h1>在设备之间传文件</h1><p>打开同一个中转站，输入访问码。<br>电脑、手机，都能上传与下载。</p><div class="login-note"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg><span>文件和列表均需访问码才能查看</span></div></div>
-        <form id="loginForm" class="panel login-card">
-          <span class="section-kicker">欢迎使用 FILE HUB</span><h2>进入文件中转站</h2><p class="muted">向中转站管理员获取访问码。</p>
-          <label for="accessCode">访问码</label><input id="accessCode" name="code" type="password" required autocomplete="current-password" placeholder="输入访问码" maxlength="256">
-          <p id="loginError" class="field-error" role="alert" hidden></p>
-          <button id="loginButton" class="button primary login-submit" type="submit"><span>安全进入</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
-          <p class="login-footnote">访问码只用于本次验证，不保存在浏览器本地存储中。</p>
-        </form>
+    <main class="wrap">
+      <div id="networkNotice" class="notice" role="status" hidden>
+        网络已断开。保持页面打开，联网后将尝试继续上传。
+      </div>
+      <div id="globalError" class="notice error" role="alert" hidden></div>
+      <section id="loadingView" class="welcome-state" aria-live="polite">
+        <span class="spinner"></span>
+        <h1>正在连接文件中转站</h1>
+        <button id="reconnectButton" class="button secondary" hidden>重新连接</button>
       </section>
-
+      <section id="loginView" class="login-layout" hidden>
+        <div class="intro">
+          <div class="intro-text">
+            <h1>跨设备传文件</h1>
+            <p>电脑上传，手机扫码接收。<br />打开浏览器就能互传文件。</p>
+          </div>
+          <div class="art" aria-hidden="true">
+            <div class="orbit"></div>
+            <div class="folder">
+              <div class="back"></div>
+              <div class="page photo">
+                <svg viewBox="0 0 80 60">
+                  <circle cx="56" cy="17" r="8" fill="#ffdb86" />
+                  <path fill="#b4e5ff" d="M0 51 25 25l16 15 12-9 27 20v9H0z" />
+                  <path fill="#5485f8" d="M0 56 18 43 37 51 57 37 80 53v7H0z" />
+                </svg>
+              </div>
+              <div class="page letter"><i></i><i></i><i></i><i></i></div>
+              <div class="front">
+                <svg viewBox="0 0 48 48">
+                  <path
+                    d="M9 17h30l-9-9M39 31H9l9 9"
+                    fill="none"
+                    stroke="white"
+                    stroke-width="5"
+                    stroke-linejoin="round"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="login-content">
+          <div class="ux u403">
+            <form id="loginForm" class="u403-form">
+              <h2>进入文件中转站</h2>
+              <p class="muted">输入分享者提供的访问码</p>
+              <div class="u403-f u403-pw">
+                <input
+                  class="u403-in"
+                  id="accessCode"
+                  type="password"
+                  required
+                  maxlength="1024"
+                  spellcheck="false"
+                  aria-describedby="loginError"
+                  autocomplete="current-password"
+                /><label for="accessCode">访问码</label>
+                <button
+                  type="button"
+                  class="u403-eye"
+                  id="revealCode"
+                  aria-label="显示访问码"
+                  aria-pressed="false"
+                >
+                  <svg viewBox="0 0 20 20" aria-hidden="true">
+                    <g class="lid">
+                      <path d="M2 10s3-5.2 8-5.2S18 10 18 10s-3 5.2-8 5.2S2 10 2 10z" />
+                      <circle cx="10" cy="10" r="2.4" />
+                    </g>
+                    <g class="lash">
+                      <path d="M3 10.4c2 2.4 4.4 3.4 7 3.4s5-1 7-3.4M6 13l-1 1.6M10 14v1.8M14 13l1 1.6" />
+                    </g>
+                  </svg>
+                </button>
+              </div>
+              <p class="u403-msg" id="loginError" aria-live="polite"></p>
+              <button type="submit" id="loginButton" class="u403-go">
+                <span>进入中转站</span><i aria-hidden="true"></i
+                ><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M5.5 11.5l4 4L17 7.5" /></svg>
+              </button>
+            </form>
+            <p id="loginStatus" class="u403-live" role="status"></p>
+          </div>
+          <div class="login-help">
+            <svg class="icon" aria-hidden="true"><use href="#i-lock" /></svg
+            ><span>如果你是分享者，请在启动窗口查看访问码，或使用自行设置的访问码。</span>
+          </div>
+        </div>
+      </section>
       <div id="appView" hidden>
-        <section class="workspace-heading"><div><h1>文件中转站</h1><p>选择文件上传，或下载其他设备分享的文件。</p></div><button id="copyLinkButton" class="button secondary"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>复制分享链接</button></section>
+        <section class="workspace-heading">
+          <div>
+            <h1 id="workspaceTitle" tabindex="-1">文件中转站</h1>
+            <p class="muted" id="endpointInfo"></p>
+          </div>
+          <div class="buttons" id="shareActions">
+            <button id="copyLinkButton" class="button secondary">
+              <svg class="icon" aria-hidden="true"><use href="#i-copy" /></svg>复制链接
+            </button>
+            <button id="shareButton" class="button primary">
+              <svg class="icon" aria-hidden="true"><use href="#i-share" /></svg>扫码分享
+            </button>
+          </div>
+        </section>
         <div class="workspace">
-          <aside class="upload-column" aria-label="上传文件">
+          <aside aria-label="上传文件">
             <section class="panel upload-panel">
-              <div class="section-heading"><h2>发送文件</h2></div>
-              <label class="device-label" for="deviceName">这台设备的名字<span>显示在文件来源中</span></label><div class="input-icon"><svg class="icon" aria-hidden="true"><use href="#i-device"/></svg><input id="deviceName" type="text" maxlength="40" autocomplete="off" placeholder="例如：办公室电脑"></div>
-              <button id="dropZone" class="drop-zone" type="button" aria-label="选择要上传的文件，也可拖放文件到这里"><span class="upload-glyph"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg></span><strong>点击选择，或拖入文件</strong><span>支持一次选择多个文件</span><span class="choose-label">选择文件 <span aria-hidden="true">＋</span></span></button>
-              <input id="fileInput" type="file" multiple hidden>
-              <p id="uploadHint" class="upload-hint">分片上传，网络中断后可继续。</p>
-              <div id="queueSection" class="queue-section" hidden><div class="queue-heading"><h3>传输队列 <span id="queueCount"></span></h3><button id="clearQueueButton" class="text-button">清除已结束</button></div><ul id="uploadQueue" class="upload-queue" aria-label="文件上传进度"></ul></div>
+              <div class="section-heading">
+                <h2>发送文件</h2>
+                <a class="mobile-only" href="#filesTitle">查看共享文件 ↓</a>
+              </div>
+              <div class="ux u032">
+                <button class="u032-zone" id="dropZone" type="button">
+                  <svg class="u032-dash" aria-hidden="true"><rect width="100%" height="100%" rx="25" /></svg>
+                  <span class="u032-orb" aria-hidden="true"
+                    ><svg viewBox="0 0 28 28">
+                      <path
+                        d="M8.5 20.5H7a5 5 0 0 1-.6-10 7 7 0 0 1 13.4-1.6A5.5 5.5 0 0 1 21 20.5h-1.5M14 13v10M10.5 16.5L14 13l3.5 3.5"
+                      /></svg
+                  ></span>
+                  <b><em>选择文件</em>，或拖到这里</b>
+                  <small id="uploadHint"></small>
+                </button>
+                <input
+                  class="u032-file"
+                  id="fileInput"
+                  type="file"
+                  multiple
+                  tabindex="-1"
+                  aria-hidden="true"
+                />
+              </div>
+              <div id="queueSection" hidden>
+                <div class="section-heading">
+                  <h3>传输队列 <span id="queueCount"></span></h3>
+                  <button id="clearQueueButton" class="text-button">清除已结束</button>
+                </div>
+                <ul id="uploadQueue" aria-label="文件上传进度"></ul>
+              </div>
+              <label class="device-label" for="deviceName">设备名称<span>显示在文件来源中</span></label>
+              <div class="input-icon">
+                <svg class="icon" aria-hidden="true"><use href="#i-device" /></svg
+                ><input id="deviceName" maxlength="40" autocomplete="off" placeholder="例如，办公室电脑" />
+              </div>
+              <p class="muted" id="resumeHint"></p>
             </section>
-            <section class="sharing-note"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><div><h3>文件暂存，记得及时下载</h3><p id="cleanupInfo">正在读取清理设置…</p><p>上传时请保持页面打开；刷新页面后需重新选择文件。</p></div></section>
+            <div class="retention">
+              <svg class="icon" aria-hidden="true"><use href="#i-clock" /></svg>
+              <div>
+                <strong id="cleanupInfo"></strong>
+                <p id="cleanupDetail"></p>
+              </div>
+            </div>
           </aside>
-
           <section class="panel files-panel" aria-labelledby="filesTitle">
-            <div class="section-heading files-heading"><div class="title-count"><h2 id="filesTitle">共享文件</h2><span id="fileCount" class="count-badge">0</span></div><button id="refreshButton" class="icon-button" aria-label="刷新文件列表" title="刷新文件列表"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg></button></div>
-            <div class="file-tools"><div class="input-icon search-input"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="searchInput" type="search" aria-label="搜索文件名或设备" placeholder="搜索文件名或设备"></div><label class="sr-only" for="sortSelect">文件排序</label><select id="sortSelect"><option value="newest">最新上传</option><option value="oldest">最早上传</option><option value="name">文件名称</option><option value="size">文件大小</option></select></div>
-            <div id="filesError" class="notice notice-error file-error" role="alert" hidden></div>
-            <div id="filesLoading" class="files-state" hidden><span class="spinner"></span><p>正在加载文件…</p></div>
-            <div id="filesEmpty" class="files-state" hidden><span class="empty-file"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg></span><h3 id="emptyTitle">这里，等你的第一份文件</h3><p id="emptyDescription">从左侧上传文件，就能在其他设备上下载。</p></div>
-            <div id="fileTable" class="file-table" role="table" aria-label="可下载文件" hidden><div class="file-table-header" role="row"><span role="columnheader">文件 / 来源</span><span role="columnheader">大小</span><span role="columnheader">上传时间</span><span class="align-right" role="columnheader">操作</span></div><div id="fileList" role="rowgroup"></div></div>
-            <footer class="storage-footer"><span id="storageText">正在读取存储空间…</span><div id="storageMeter" class="storage-meter" role="meter" aria-label="存储使用量" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="storageBar"></span></div><span id="lastUpdated" class="last-updated"></span></footer>
+            <div class="section-heading">
+              <h2 id="filesTitle" tabindex="-1">共享文件 <span id="fileCount">0</span></h2>
+              <div class="buttons">
+                <span id="lastUpdated"></span
+                ><button
+                  id="refreshButton"
+                  class="icon-button"
+                  aria-label="刷新文件列表"
+                  title="刷新文件列表"
+                >
+                  <svg class="icon" aria-hidden="true"><use href="#i-refresh" /></svg>
+                </button>
+              </div>
+            </div>
+            <div class="file-tools">
+              <div class="input-icon">
+                <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg
+                ><input
+                  type="search"
+                  id="searchInput"
+                  aria-label="搜索文件名或设备"
+                  placeholder="搜索文件名或设备"
+                />
+              </div>
+              <select id="sortSelect" aria-label="文件排序">
+                <option value="newest">最新上传</option>
+                <option value="oldest">最早上传</option>
+                <option value="name">文件名称</option>
+                <option value="size">最大优先</option>
+              </select>
+            </div>
+            <div id="batch" hidden>
+              <span id="selectedCount" role="status"></span>
+              <button id="deselect" class="text-button">取消选择</button>
+              <a class="button primary" id="bundle" download="File-Hub.zip"
+                ><svg class="icon" aria-hidden="true"><use href="#i-download" /></svg>下载 ZIP</a
+              >
+            </div>
+            <div id="filesError" class="notice error" role="alert" hidden></div>
+            <div id="filesLoading" class="files-state" hidden>
+              <span class="spinner"></span>
+              <p>正在加载文件…</p>
+            </div>
+            <div id="filesEmpty" class="files-state" hidden>
+              <div class="empty-icon">
+                <svg class="icon" aria-hidden="true"><use href="#i-inbox" /></svg>
+              </div>
+              <h3 id="emptyTitle">还没有共享文件</h3>
+              <p id="emptyDescription">在任一设备上上传文件，这里会自动更新。</p>
+            </div>
+            <div id="fileTable" role="table" aria-label="可下载文件" hidden>
+              <div class="file-table-header" role="row">
+                <span role="columnheader"
+                  ><input type="checkbox" id="selectPage" aria-label="全选本页"
+                /></span>
+                <span role="columnheader">文件 / 来源</span><span role="columnheader">大小</span
+                ><span role="columnheader">上传时间</span><span role="columnheader">操作</span>
+              </div>
+              <div id="fileList" role="rowgroup"></div>
+            </div>
+            <nav id="pagination" aria-label="文件翻页" hidden>
+              <button class="button secondary" id="prevPage">上一页</button><span id="pageInfo"></span
+              ><button class="button secondary" id="nextPage">下一页</button>
+            </nav>
+            <footer class="storage-footer">
+              <span id="storageText"></span>
+              <div
+                id="storageMeter"
+                role="meter"
+                aria-label="存储使用量"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="0"
+              >
+                <span id="storageBar"></span>
+              </div>
+            </footer>
           </section>
         </div>
-        <footer class="page-footer"><span><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>访问码保护 · 分片续传 · 多设备共享</span><span id="endpointInfo">当前访问入口</span></footer>
       </div>
     </main>
-  </div>
-  <div id="toast" class="toast" role="status" hidden></div>
-  <dialog id="deleteDialog" class="confirm-dialog"><form method="dialog"><span class="dialog-icon"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></span><h2>删除这份文件？</h2><p id="deleteFileName" class="delete-filename"></p><p class="muted">删除后，所有设备将无法再下载。</p><div class="dialog-actions"><button class="button secondary" value="cancel">保留文件</button><button id="confirmDeleteButton" class="button danger" value="delete">删除文件</button></div></form></dialog>
-  <dialog id="detailsDialog" class="confirm-dialog details-dialog"><form method="dialog"><div class="section-heading"><h2>文件详情</h2><button class="icon-button" aria-label="关闭文件详情"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div><p id="detailsName" class="delete-filename"></p><p id="detailsMeta" class="muted"></p><label class="checksum-label" for="detailsChecksum">SHA-256 校验码</label><textarea id="detailsChecksum" class="checksum-value" readonly rows="3" spellcheck="false"></textarea><p class="muted">下载后可计算文件的 SHA-256，与此处比对，确认文件内容一致。</p><div class="dialog-actions"><button id="copyChecksumButton" class="button secondary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>复制校验码</button><button class="button primary">完成</button></div></form></dialog>
-  <noscript><p class="notice notice-error">请启用 JavaScript 后使用文件中转站。</p></noscript>
-</body>
+    <div id="toast" role="status" hidden></div>
+    <dialog id="shareDialog" aria-labelledby="shareTitle">
+      <div class="section-heading">
+        <h2 id="shareTitle">扫码分享</h2>
+        <button type="button" id="closeShare" class="icon-button" aria-label="关闭分享">
+          <svg class="icon" aria-hidden="true"><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <p id="shareScope"></p>
+      <div class="ux u478">
+        <section class="u478-c">
+          <div class="u478-q">
+            <span class="u478-br" aria-hidden="true"><i></i><i></i><i></i><i></i></span
+            ><span class="u478-sc" aria-hidden="true"><i></i></span>
+          </div>
+          <p class="u478-u"></p>
+          <button type="button" class="u478-cp">
+            <span
+              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M10 14a4.2 4.2 0 0 0 6 0l3-3a4.2 4.2 0 0 0-6-6l-1 1" />
+                <path d="M14 10a4.2 4.2 0 0 0-6 0l-3 3a4.2 4.2 0 0 0 6 6l1-1" /></svg
+              >复制链接</span
+            ><span aria-hidden="true"
+              ><svg class="ck" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>已复制</span
+            >
+          </button>
+        </section>
+        <p class="u478-live" role="status"></p>
+      </div>
+      <input id="shareAddress" aria-label="分享地址" readonly />
+      <p class="dialog-note">
+        二维码只包含地址。请单独告诉对方访问码，对方登录后可以查看和管理全部共享文件。
+      </p>
+    </dialog>
+    <dialog id="logoutDialog" class="confirm-dialog" aria-labelledby="logoutTitle">
+      <form method="dialog">
+        <h2 id="logoutTitle">还有文件未传完</h2>
+        <p class="muted" id="logoutNote">
+          退出会取消当前队列中未完成的上传，并清除本浏览器的续传记录。已上传的文件会保留。
+        </p>
+        <div class="dialog-actions">
+          <button class="button secondary" value="cancel">留在页面</button>
+          <button class="button danger" value="logout">取消上传并退出</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="deleteDialog" class="confirm-dialog" aria-labelledby="deleteTitle">
+      <form method="dialog">
+        <span class="dialog-icon"
+          ><svg class="icon" aria-hidden="true"><use href="#i-trash" /></svg
+        ></span>
+        <h2 id="deleteTitle">删除这份文件？</h2>
+        <p id="deleteFileName" class="delete-filename"></p>
+        <p class="muted">删除后，所有设备将无法再下载。</p>
+        <div class="dialog-actions">
+          <button class="button secondary" value="cancel">保留文件</button
+          ><button id="confirmDeleteButton" class="button danger" value="delete">删除文件</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="detailsDialog" class="confirm-dialog details-dialog" aria-labelledby="detailsTitle">
+      <form method="dialog">
+        <div class="section-heading">
+          <h2 id="detailsTitle">文件详情</h2>
+          <button class="icon-button" aria-label="关闭文件详情">
+            <svg class="icon" aria-hidden="true"><use href="#i-close" /></svg>
+          </button>
+        </div>
+        <p id="detailsName" class="delete-filename"></p>
+        <p id="detailsMeta" class="muted"></p>
+        <label class="checksum-label" for="detailsChecksum">SHA-256 校验码</label
+        ><textarea
+          id="detailsChecksum"
+          class="checksum-value"
+          readonly
+          rows="3"
+          spellcheck="false"
+        ></textarea>
+        <p class="muted">下载后可计算文件的 SHA-256，与此处比对，确认文件内容一致。</p>
+        <p role="status" id="checksumStatus"></p>
+        <div class="dialog-actions">
+          <button id="copyChecksumButton" class="button secondary" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#i-copy" /></svg>复制校验码</button
+          ><button class="button primary">完成</button>
+        </div>
+      </form>
+    </dialog>
+    <noscript><p class="notice notice-error">请启用 JavaScript 后使用文件中转站。</p></noscript>
+  </body>
 </html>

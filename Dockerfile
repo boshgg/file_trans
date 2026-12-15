@@ -11,7 +11,7 @@ RUN groupadd --gid 10001 filehub \
     && mkdir -p /data /app/.filehub \
     && chown -R filehub:filehub /data /app/.filehub
 
-COPY --chown=filehub:filehub lan_file_hub.py ./
+COPY --chown=filehub:filehub lan_file_hub.py file_bundle.py ./
 COPY --chown=filehub:filehub web ./web
 
 USER filehub

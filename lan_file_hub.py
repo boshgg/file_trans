@@ -30,6 +30,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, BinaryIO
 
+import file_bundle
+
 APP_NAME = "File Hub"
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_PORT = 8765
@@ -39,6 +41,13 @@ DEFAULT_MAX_FILE_SIZE = 2 * 1024**3
 DEFAULT_STORAGE_LIMIT = 20 * 1024**3
 ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}\Z")
 CONTROL_RE = re.compile(r'[\x00-\x1f\x7f<>:"/\\|?*]+')
+DNS_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+QUICK_ORIGIN = re.compile(rf"https://{DNS_LABEL}\.trycloudflare\.com")
+HTTPS_ORIGIN = re.compile(rf"https://{DNS_LABEL}(?:\.{DNS_LABEL})*(?::[0-9]{{1,5}})?/?", re.IGNORECASE | re.ASCII)
+STATIC_FILES = {
+    "/": "index.html", "/index.html": "index.html", "/app.css": "app.css",
+    "/app.js": "app.js", "/qr.js": "qr.js", "/transfers.js": "transfers.js",
+}
 
 
 class HubError(Exception):
@@ -100,12 +109,39 @@ def parse_daily_time(value: str) -> tuple[int, int]:
     return int(match.group(1)), int(match.group(2))
 
 
-def seconds_until(hour: int, minute: int) -> float:
-    current = datetime.now()
+def next_cleanup_at(current_time: float, hour: int, minute: int) -> float:
+    current = datetime.fromtimestamp(current_time)
     target = current.replace(hour=hour, minute=minute, second=0, microsecond=0)
     if target <= current:
         target += timedelta(days=1)
-    return (target - current).total_seconds()
+    return target.timestamp()
+
+
+def seconds_until(hour: int, minute: int) -> float:
+    current_time = now()
+    return max(0, next_cleanup_at(current_time, hour, minute) - current_time)
+
+
+def sharing_origin(tunnel_file: Path | None, configured: str | None) -> str | None:
+    """Only return an origin, never credentials, fragments or query parameters."""
+    if tunnel_file:
+        try:
+            with open_regular(tunnel_file) as source:
+                value = source.read(257)
+            if len(value) <= 256:
+                origin = value.decode("ascii").strip()
+                if QUICK_ORIGIN.fullmatch(origin):
+                    return origin
+        except (OSError, UnicodeError):
+            pass  # The tunnel may still be starting, or already stopped.
+    if configured and HTTPS_ORIGIN.fullmatch(configured):
+        try:
+            parts = urllib.parse.urlsplit(configured)
+            if parts.port != 0 and parts.hostname and len(parts.hostname) <= 253:
+                return configured.rstrip("/")
+        except ValueError:
+            pass
+    return None
 
 
 class DataDirectoryLock:
@@ -159,11 +195,19 @@ class Upload:
     name: str
     size: int
     owner: str
-    generation: int
+    request_id: str | None = None
     offset: int = 0
     touched: float = field(default_factory=time.monotonic)
     hasher: Any = field(default_factory=hashlib.sha256)
     lock: Any = field(default_factory=threading.Lock)
+
+
+@dataclass(frozen=True)
+class FileListing:
+    data: bytes
+    etag: str
+    dir_mtime: int
+    expires: float
 
 
 class Store:
@@ -189,7 +233,7 @@ class Store:
         self.uploads: dict[str, Upload] = {}
         self.downloads: dict[str, int] = {}
         self.pending_deletes: set[str] = set()
-        self.generation = 0
+        self._listing: FileListing | None = None
         self.meta: dict[str, dict[str, Any]] = self._load_meta()
         if self.deletions_path.exists() or is_link(self.deletions_path):
             try:
@@ -200,14 +244,9 @@ class Store:
             except (OSError, ValueError) as exc:
                 raise ValueError("deletion journal cannot be read; restore it from a backup") from exc
             self.pending_deletes = set(deleted)
-            # The journal is written before the index changes. Replay committed
-            # deletion intent even after a crash between those two atomic writes.
-            for file_id in self.pending_deletes:
-                self.meta.pop(file_id, None)
             if self.pending_deletes:
-                self._save_meta()
-            for file_id in list(self.pending_deletes):
-                self._remove_pending(file_id)
+                self._apply_deletions(self.pending_deletes)
+            self._remove_pending()
         # Uploads survive a network failure, but not a server restart.
         for path in self.uploads_dir.glob("*.part"):
             if re.fullmatch(r"[0-9a-f]{32}\.part", path.name) and regular_file(path):
@@ -257,20 +296,36 @@ class Store:
                 output.flush()
                 os.fsync(output.fileno())
             temporary.replace(self.meta_path)
+            self._listing = None
         finally:
             temporary.unlink(missing_ok=True)
 
-    def _save_pending(self) -> None:
+    def _save_pending(self, pending: set[str] | None = None) -> None:
         self._check_dirs()
         temporary = self.root / (".deletions-" + secrets.token_hex(12) + ".tmp")
         try:
             with temporary.open("x", encoding="utf-8") as output:
-                json.dump(sorted(self.pending_deletes), output)
+                json.dump(sorted(self.pending_deletes if pending is None else pending), output)
                 output.flush()
                 os.fsync(output.fileno())
             temporary.replace(self.deletions_path)
-        finally:
+        except Exception:
             temporary.unlink(missing_ok=True)
+            raise
+        if pending is not None:
+            self.pending_deletes = pending
+
+    def _apply_deletions(self, committed: set[str]) -> None:
+        """The journal is authoritative as soon as its replacement succeeds."""
+        for key in committed:
+            self.meta.pop(key, None)
+        self._listing = None
+        try:
+            self._save_meta()
+        except (OSError, ValueError, HubError):
+            # A pinned or unavailable file remains journaled until it is gone.
+            # A missing file is also excluded by _load_meta on the next start.
+            pass
 
     def used_bytes(self) -> int:
         with self.lock:
@@ -288,7 +343,28 @@ class Store:
                     result.append({"id": file_id, **item, "size": path.stat().st_size})
             return sorted(result, key=lambda item: item["created_at"], reverse=True)
 
-    def new_upload(self, name: Any, size: Any, owner: Any) -> dict[str, Any]:
+    def listing(self, *, refresh: bool) -> FileListing:
+        """Reuse conditional poll responses while the directory remains unchanged."""
+        with self.lock:
+            self._check_dirs()
+            mtime = self.files_dir.stat().st_mtime_ns
+            # In-place external edits need not change directory mtime. Always
+            # recheck after 30 seconds, or immediately on manual refresh.
+            if (not refresh and self._listing and self._listing.dir_mtime == mtime
+                    and self._listing.expires > time.monotonic()):
+                return self._listing
+            payload = {
+                "files": self.list_files(),
+                "used_bytes": self.used_bytes(),
+                "reserved_bytes": sum(upload.size for upload in self.uploads.values()),
+                "storage_limit": self.storage_limit,
+            }
+            data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            etag = '"' + hashlib.sha256(data).hexdigest() + '"'
+            self._listing = FileListing(data, etag, mtime, time.monotonic() + 30)
+            return self._listing
+
+    def new_upload(self, name: Any, size: Any, owner: Any, request_id: Any = None) -> dict[str, Any]:
         if not isinstance(name, str) or not name.strip() or not isinstance(owner, str):
             raise HubError(400, "文件名和设备名称格式不正确。")
         if not isinstance(size, int) or isinstance(size, bool) or size < 0:
@@ -297,20 +373,34 @@ class Store:
             raise HubError(400, "文件名或设备名称过长。")
         if size > self.max_file_size:
             raise HubError(413, "文件超过单个文件大小限制。")
+        if request_id is not None and (not isinstance(request_id, str) or not re.fullmatch(r"[0-9a-f]{32}", request_id)):
+            raise HubError(400, "上传请求标识无效。")
+        name = clean_name(name)
+        owner = clean_name(owner or "匿名设备", 80)
         with self.lock:
             self._check_dirs()
+            # A lost creation response must not reserve the same file twice.
+            if request_id is not None:
+                for upload in self.uploads.values():
+                    if request_id == upload.request_id:
+                        if (name, size, owner) != (upload.name, upload.size, upload.owner):
+                            raise HubError(409, "上传请求标识已用于其他文件。")
+                        return {"id": upload.id, "offset": upload.offset, "size": size, "chunk_size": CHUNK_SIZE}
             if len(self.uploads) >= 128 or len(self.meta) + len(self.uploads) >= 10000:
                 raise HubError(429, "文件或传输任务过多，请先删除一些文件。")
             reserved = sum(upload.size for upload in self.uploads.values())
             if self.used_bytes() + reserved + size > self.storage_limit:
                 raise HubError(413, "剩余存储空间不足，请删除文件或取消未完成的上传。")
-            if size + reserved + 16 * 1024**2 > shutil.disk_usage(self.root).free:
+            # Committed partial bytes are already deducted from OS free space.
+            pending = sum(upload.size - upload.offset for upload in self.uploads.values())
+            if size + pending + 16 * 1024**2 > shutil.disk_usage(self.root).free:
                 raise HubError(413, "服务器磁盘剩余空间不足。")
             file_id = secrets.token_hex(16)
             path = self.uploads_dir / (file_id + ".part")
             with path.open("xb"):
                 pass
-            self.uploads[file_id] = Upload(file_id, path, clean_name(name), size, clean_name(owner or "匿名设备", 80), self.generation)
+            self.uploads[file_id] = Upload(file_id, path, name, size, owner, request_id)
+            self._listing = None
             return {"id": file_id, "offset": 0, "size": size, "chunk_size": CHUNK_SIZE}
 
     def get_upload(self, file_id: str) -> Upload:
@@ -319,14 +409,14 @@ class Store:
         with self.lock:
             self._check_dirs()
             upload = self.uploads.get(file_id)
-            if upload is None or upload.generation != self.generation:
+            if upload is None:
                 raise HubError(404, "上传任务不存在或已过期。")
             return upload
 
     def _active_upload(self, upload: Upload) -> None:
         with self.lock:
             self._check_dirs()
-            if self.uploads.get(upload.id) is not upload or upload.generation != self.generation:
+            if self.uploads.get(upload.id) is not upload:
                 raise HubError(410, "上传任务已取消或已被自动清理。")
 
     def upload_status(self, file_id: str) -> dict[str, Any]:
@@ -334,12 +424,15 @@ class Store:
             item = self.meta.get(file_id)
             if item and regular_file(self.files_dir / file_id):
                 return {"id": file_id, "offset": item["size"], "size": item["size"],
+                        "original_name": item["original_name"], "owner": item["owner"], "prefix_sha256": item["sha256"],
                         "completed": True, "file": {"id": file_id, **item}}
         upload = self.get_upload(file_id)
         with upload.lock:
             self._active_upload(upload)
             upload.touched = time.monotonic()
-            return {"id": upload.id, "offset": upload.offset, "size": upload.size}
+            return {"id": upload.id, "offset": upload.offset, "size": upload.size,
+                    "original_name": upload.name, "owner": upload.owner,
+                    "prefix_sha256": upload.hasher.copy().hexdigest()}
 
     def write_chunk(self, file_id: str, offset: int, length: int, source: BinaryIO) -> dict[str, Any]:
         upload = self.get_upload(file_id)
@@ -412,6 +505,7 @@ class Store:
             if regular_file(upload.path):
                 upload.path.unlink()
             self.uploads.pop(file_id, None)
+            self._listing = None
             return True
 
     def open_download(self, file_id: str) -> tuple[BinaryIO, dict[str, Any]]:
@@ -436,71 +530,72 @@ class Store:
                 self.downloads.pop(file_id, None)
                 self._remove_pending(file_id)
 
-    def _remove_pending(self, file_id: str) -> None:
-        if file_id not in self.pending_deletes or self.downloads.get(file_id):
+    def _remove_pending(self, file_id: str | None = None) -> None:
+        """Flush one deletion journal per batch, retaining pinned files for later."""
+        if not self.pending_deletes or (file_id is not None and file_id not in self.pending_deletes):
             return
+        removed = set()
         try:
             self._check_dirs()
-            path = self.files_dir / file_id
-            if regular_file(path):
-                path.unlink()
-            self.pending_deletes.discard(file_id)
+        except HubError:
+            return
+        for key in ((file_id,) if file_id is not None else self.pending_deletes):
+            if key in self.meta or self.downloads.get(key):
+                continue
             try:
-                self._save_pending()
+                path = self.files_dir / key
+                info = path.lstat()
+                if stat.S_ISREG(info.st_mode) and not is_link(path):
+                    path.unlink()
+                    self._listing = None
+                    removed.add(key)
+            except FileNotFoundError:
+                removed.add(key)
             except OSError:
-                self.pending_deletes.add(file_id)
-                raise
-        except (OSError, HubError):
-            pass  # Windows may hold a handle; the janitor retries later.
+                continue  # Windows may hold a handle; the janitor retries later.
+        if removed:
+            try:
+                self._save_pending(self.pending_deletes - removed)
+            except (OSError, HubError):
+                # The old journal can safely replay files already removed.
+                pass
 
     def delete(self, file_id: str) -> bool:
         with self.lock:
             self._check_dirs()
             if not ID_RE.fullmatch(file_id) or file_id not in self.meta:
                 return False
-            self.pending_deletes.add(file_id)
-            self._save_pending()
-            item = self.meta.pop(file_id)
-            try:
-                self._save_meta()
-            except Exception:
-                self.meta[file_id] = item
-                raise
+            self._save_pending(self.pending_deletes | {file_id})
+            self._apply_deletions({file_id})
             self._remove_pending(file_id)
             return True
 
     def clear_all(self) -> int:
+        """Remove completed files only. In-flight transfers retain their idle TTL."""
         with self.lock:
             self._check_dirs()
-            count, previous = len(self.meta), self.meta
-            self.pending_deletes.update(previous)
-            self._save_pending()
-            self.meta = {}
-            try:
-                self._save_meta()
-            except Exception:
-                self.meta = previous
-                raise
-            self.generation += 1
-            for file_id in list(self.pending_deletes):
-                self._remove_pending(file_id)
+            completed = set(self.meta)
+            if completed:
+                self._save_pending(self.pending_deletes | completed)
+                self._apply_deletions(completed)
         self.expire_uploads()
-        return count
+        return len(completed)
 
     def expire_uploads(self) -> None:
         with self.lock:
             candidates = list(self.uploads.values())
-            for file_id in list(self.pending_deletes):
-                self._remove_pending(file_id)
+            self._remove_pending()
         for upload in candidates:
             if not upload.lock.acquire(blocking=False):
                 continue
             try:
                 with self.lock:
-                    if upload.generation != self.generation or time.monotonic() - upload.touched > self.upload_ttl:
+                    if (self.uploads.get(upload.id) is upload and
+                            time.monotonic() - upload.touched > self.upload_ttl):
                         if regular_file(upload.path):
                             upload.path.unlink()
                         self.uploads.pop(upload.id, None)
+                        self._listing = None
             except OSError:
                 pass
             finally:
@@ -514,9 +609,11 @@ class HubServer(ThreadingHTTPServer):
 
     def __init__(self, address: tuple[str, int], store: Store, access_code: str, *,
                  trust_proxy: bool = False, cleanup_time: str | None = DEFAULT_CLEANUP_TIME,
-                 public_url: str | None = None, web_dir: Path | None = None) -> None:
+                 public_url: str | None = None, public_url_file: Path | None = None,
+                 web_dir: Path | None = None) -> None:
         self.store, self.access_code = store, access_code
         self.trust_proxy, self.cleanup_time, self.public_url = trust_proxy, cleanup_time, public_url
+        self.public_url_file = public_url_file
         self.web_dir = web_dir or APP_DIR / "web"
         self.sessions: dict[str, float] = {}
         self.failed_logins: dict[str, deque[float]] = {}
@@ -688,15 +785,53 @@ class Handler(BaseHTTPRequestHandler):
         path = self.server.web_dir / name
         if not regular_file(path):
             raise HubError(404, "页面资源不存在。")
-        content_type = {"index.html": "text/html; charset=utf-8", "app.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8"}[name]
+        content_type = {".html": "text/html", ".css": "text/css", ".js": "text/javascript"}[path.suffix]
         with open_regular(path) as source:
             data = source.read()
         self.send_response(200)
-        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Type", content_type + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(data)
+
+    def _status(self) -> None:
+        authenticated = self.authenticated()
+        public_url = share_url = None
+        if authenticated:
+            public_url = sharing_origin(self.server.public_url_file, self.server.public_url)
+            share_url = public_url
+            if (not share_url and not self.server.trust_proxy and self.server.server_address[0] == "0.0.0.0"
+                    and ipaddress.ip_address(self.client_address[0]).is_loopback):
+                # A local browser cannot share its own 127.0.0.1 URL. Only
+                # advertise an interface the listener actually accepts.
+                address = ipaddress.ip_address(get_lan_ip())
+                if not address.is_loopback and not address.is_unspecified:
+                    share_url = f"http://{address}:{self.server.server_port}"
+        cleanup = self.server.cleanup_time
+        current_time = now()
+        self.send_json({
+            "authenticated": authenticated, "auth_required": True,
+            "public_url": public_url, "share_url": share_url,
+            "cleanup_time": cleanup, "server_time": current_time,
+            "next_cleanup": next_cleanup_at(current_time, *parse_daily_time(cleanup)) if cleanup else None,
+            "upload_ttl": self.store.upload_ttl, "max_file_size": self.store.max_file_size,
+            "chunk_size": CHUNK_SIZE, "storage_limit": self.store.storage_limit,
+        })
+
+    def _files(self) -> None:
+        conditional = self.headers.get("If-None-Match", "")
+        listing = self.store.listing(refresh=not conditional)
+        tags = {part.strip().removeprefix("W/") for part in conditional.split(",")}
+        unchanged = listing.etag in tags or "*" in tags
+        self.send_response(304 if unchanged else 200)
+        self.send_header("ETag", listing.etag)
+        if not unchanged:
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(listing.data)))
+        self.end_headers()
+        if not unchanged and self.command != "HEAD":
+            self.wfile.write(listing.data)
 
     def handle_download(self, file_id: str) -> None:
         source, metadata = self.store.open_download(file_id)
@@ -763,15 +898,11 @@ class Handler(BaseHTTPRequestHandler):
         if method in ("POST", "PUT", "DELETE"):
             self._origin_check()
         if method in ("GET", "HEAD"):
-            static = {"/": "index.html", "/index.html": "index.html", "/app.css": "app.css", "/app.js": "app.js"}
-            if path in static:
-                self._static(static[path])
+            if path in STATIC_FILES:
+                self._static(STATIC_FILES[path])
                 return
             if path == "/api/status":
-                self.send_json({"authenticated": self.authenticated(), "auth_required": True,
-                                "public_url": self.server.public_url, "cleanup_time": self.server.cleanup_time,
-                                "max_file_size": self.store.max_file_size, "chunk_size": CHUNK_SIZE,
-                                "storage_limit": self.store.storage_limit})
+                self._status()
                 return
             if path == "/healthz":
                 self.send_json({"ok": True})
@@ -786,11 +917,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"ok": True}, headers={"Set-Cookie": self._cookie("", 0)})
             return
         if method in ("GET", "HEAD") and path == "/api/files":
-            self.send_json({"files": self.store.list_files(), "used_bytes": self.store.used_bytes(), "storage_limit": self.store.storage_limit})
+            self._files()
             return
         if method == "POST" and path == "/api/uploads":
             payload = self._json()
-            self.send_json(self.store.new_upload(payload.get("name"), payload.get("size"), payload.get("owner", "匿名设备")), 201)
+            self.send_json(self.store.new_upload(payload.get("name"), payload.get("size"),
+                                                 payload.get("owner", "匿名设备"), payload.get("request_id")), 201)
             return
         match = re.fullmatch(r"/api/uploads/([A-Za-z0-9_-]+)(/complete)?", path)
         if match:
@@ -816,6 +948,9 @@ class Handler(BaseHTTPRequestHandler):
         if method == "DELETE" and match:
             ok = self.store.delete(match.group(1))
             self.send_json({"ok": ok} if ok else {"error": "文件不存在或已被清理。"}, 200 if ok else 404)
+            return
+        if method == "GET" and path == "/api/bundle":
+            file_bundle.send_bundle(self, urllib.parse.urlsplit(self.path).query)
             return
         match = re.fullmatch(r"/download/([A-Za-z0-9_-]+)", path)
         if method in ("GET", "HEAD") and match:
@@ -911,8 +1046,10 @@ def run(args: argparse.Namespace) -> None:
     store = Store(Path(args.data_dir), max_file_size=args.max_file_size, storage_limit=args.storage_limit, upload_ttl=args.upload_ttl)
     code = load_access_code(args.access_code_file)
     cleanup_time = None if args.no_auto_cleanup else args.cleanup_time
+    tunnel_file = os.environ.get("FILE_HUB_PUBLIC_URL_FILE")
     server = make_server(args.host, args.port, store, code, trust_proxy=args.trust_proxy,
-                         cleanup_time=cleanup_time, public_url=os.environ.get("FILE_HUB_PUBLIC_URL"))
+                         cleanup_time=cleanup_time, public_url=os.environ.get("FILE_HUB_PUBLIC_URL"),
+                         public_url_file=Path(tunnel_file) if tunnel_file else None)
     stop_event = threading.Event()
     if cleanup_time:
         start_daily_cleanup(store, cleanup_time, stop_event)
@@ -924,7 +1061,11 @@ def run(args: argparse.Namespace) -> None:
                 server.sessions = {token: expiry for token, expiry in server.sessions.items() if expiry > time.monotonic()}
 
     threading.Thread(target=janitor, name="upload-cleanup", daemon=True).start()
-    print(f"\n{APP_NAME} is running.\nFiles: {store.root}\nAccess code: {code}", flush=True)
+    print(f"\n{APP_NAME} is running.\nFiles: {store.root}", flush=True)
+    if os.environ.get("FILE_HUB_ACCESS_CODE"):
+        print("Access code configured via FILE_HUB_ACCESS_CODE.", flush=True)
+    else:
+        print(f"Access code: {code}", flush=True)
     print(f"Open on this computer: http://127.0.0.1:{server.server_port}", flush=True)
     if args.host == "0.0.0.0":
         print(f"Open on your LAN: http://{get_lan_ip()}:{server.server_port}", flush=True)
